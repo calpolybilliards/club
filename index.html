@@ -129,80 +129,68 @@
     .power-meter.is-dragging .power-meter-handle,
     .power-meter.is-dragging .power-meter-spectrum { transition: none; }
     #shotPowerValue { font-variant-numeric: tabular-nums; }
-    /* Design #1: green felt face, polished wood frame, cream lettering. */
+    /* --- Shoot Button: compact rectangular green design --- */
     .shoot-controls {
-      flex: 0 0 138px;
+      flex: 0 0 104px;
       display: flex;
       align-items: center;
       justify-content: center;
     }
+
     #shootButton {
-      position: relative;
-      isolation: isolate;
       display: grid;
       place-items: center;
-      width: 138px;
-      height: 72px;
+      width: 104px;
+      height: 52px;
       padding: 0;
-      border: 9px solid transparent;
-      border-radius: 25px;
+      border: 1px solid #07543a;
+      border-radius: 6px;
       appearance: none;
-      color: #f5e5bc;
       background:
-        radial-gradient(ellipse at 50% 0%, rgba(35, 151, 93, 0.6), transparent 72%) padding-box,
-        linear-gradient(to bottom, #045d37, #004328 65%, #002e1b) padding-box,
-        linear-gradient(130deg, #dca66a 0%, #84451f 17%, #3b1c0e 35%, #ac6c39 56%, #6a3217 76%, #d39863 100%) border-box;
-      box-shadow:
-        0 2px 0 #3e1d0b,
-        0 8px 13px rgba(20, 16, 10, 0.26),
-        inset 0 3px 9px rgba(0, 13, 8, 0.6),
-        inset 0 -2px 5px rgba(0, 13, 8, 0.5);
+        radial-gradient(ellipse at 50% 4%, rgba(60, 158, 105, 0.48), transparent 66%),
+        linear-gradient(to bottom, #197a51 0%, #0b6743 48%, #064a31 100%);
+      color: #fffdf7;
       cursor: pointer;
-      font-family: Georgia, 'Times New Roman', serif;
-      font-size: 22px;
+      font: inherit;
+      font-size: 18px;
       font-weight: 700;
-      letter-spacing: 0.4px;
-      text-shadow: 0 2px 1px #002319, 0 0 5px rgba(255, 230, 170, 0.17);
+      letter-spacing: 0.7px;
+      text-shadow: none;
+      box-shadow:
+        inset 0 2px 3px rgba(255,255,255,0.10),
+        inset 0 -3px 5px rgba(0,0,0,0.24),
+        0 3px 7px rgba(0,0,0,0.20);
       -webkit-tap-highlight-color: transparent;
-      transition: transform 130ms ease, box-shadow 130ms ease, filter 130ms ease;
+      transition: filter 130ms ease, transform 130ms ease, box-shadow 130ms ease;
     }
-    /* A thin warm highlight follows the wood's outer rounded rim. */
-    #shootButton::before {
-      content: '';
-      position: absolute;
-      inset: -6px;
-      border: 2px solid rgba(244, 187, 127, 0.65);
-      border-radius: 22px;
-      box-shadow: inset 0 1px 0 rgba(255, 237, 208, 0.36);
-      pointer-events: none;
-    }
-    /* Inset green-felt bevel and subtle sheen. */
-    #shootButton::after {
-      content: '';
-      position: absolute;
-      inset: 1px;
-      border: 2px solid rgba(0, 33, 21, 0.78);
-      border-radius: 15px;
-      background: linear-gradient(to bottom, rgba(198, 255, 210, 0.08), transparent 43%);
-      box-shadow: inset 0 1px 3px rgba(0, 17, 9, 0.5), 0 1px 0 rgba(172, 113, 63, 0.35);
-      pointer-events: none;
-    }
-    #shootButton > span { position: relative; z-index: 1; }
+
     #shootButton:hover:not(:disabled) {
-      filter: brightness(1.09);
+      filter: brightness(1.06);
       transform: translateY(-1px);
+      box-shadow:
+        inset 0 2px 3px rgba(255,255,255,0.12),
+        inset 0 -3px 5px rgba(0,0,0,0.22),
+        0 5px 9px rgba(0,0,0,0.22);
     }
+
     #shootButton:active:not(:disabled) {
-      transform: translateY(2px);
-      box-shadow: 0 1px 0 #3e1d0b, 0 3px 6px rgba(20, 16, 10, 0.25), inset 0 3px 10px rgba(0, 13, 8, 0.65);
+      transform: translateY(1px);
+      box-shadow:
+        inset 0 2px 4px rgba(0,0,0,0.18),
+        inset 0 -1px 2px rgba(255,255,255,0.06),
+        0 2px 4px rgba(0,0,0,0.18);
     }
-    #shootButton:focus-visible { outline: 3px solid #ffc72c; outline-offset: 5px; }
-    #shootButton:disabled { cursor: not-allowed; filter: saturate(0.6) brightness(0.86); }
+
+    #shootButton:focus-visible { outline: 3px solid #ffc72c; outline-offset: 4px; }
+    #shootButton:disabled { cursor: not-allowed; opacity: 0.60; }
+    #shootButton > span { pointer-events: none; }
+
     @media (max-width: 760px) {
       .pool-demo-controls { gap: 10px; }
-      .shoot-controls { flex-basis: 110px; }
-      #shootButton { width: 110px; height: 63px; font-size: 18px; }
+      .shoot-controls { flex-basis: 86px; }
+      #shootButton { width: 86px; height: 46px; font-size: 15px; }
     }
+
     #poolCanvas {
       display: block;
       width: 100%;
@@ -320,6 +308,10 @@
   </script>
 
   <!-- Import Pool Demo JS -->
-  <script src="pd.js"></script>
+  <script src="pd9.js"></script>
 </body>
 </html>
+
+
+
+
