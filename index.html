@@ -22,6 +22,13 @@
       padding: 0.5rem 1rem; border-radius: 5px; transition: background 0.3s ease;
     }
     nav a:hover, nav a.active { background-color: #FFC72C; color: #154734; }
+    @media (max-width: 640px) {
+      header { flex-wrap: wrap; justify-content: center; padding: 1rem 0.5rem; }
+      nav { width: 100%; margin-top: 0.75rem; }
+      nav ul { flex-wrap: wrap; justify-content: center; gap: 0.75rem 0; }
+      nav a { padding: 0.5rem 0.4rem; white-space: nowrap; }
+      .tab-content { overflow-wrap: anywhere; }
+    }
 
     /* --- Hero --- */
     .hero {
@@ -49,16 +56,138 @@
     /* --- Footer --- */
     footer { background-color: #154734; color: white; text-align: center; padding: 1rem; margin-top: 2rem; }
 
+    /* Shot guides and placement controls */
+    .guide-controls {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      column-gap: 7%;
+      max-width: 878px;
+      margin: 0 auto 18px;
+    }
+    .guide-group h3 {
+      padding-bottom: 4px;
+      margin-bottom: 4px;
+      color: #154734;
+      font-size: 16px;
+      border-bottom: 1px solid #cbd4cf;
+    }
+    .guide-group label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      min-height: 32px;
+      font-size: 15px;
+      cursor: pointer;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .guide-group label, .guide-group h3, #undoButton {
+      position: relative;
+      z-index: 3;
+    }
+    .guide-group input {
+      appearance: none;
+      -webkit-appearance: none;
+      position: relative;
+      flex: 0 0 40px;
+      width: 40px;
+      height: 22px;
+      border: 0;
+      border-radius: 12px;
+      background: #858b8e;
+      margin-left: 6px;
+      cursor: pointer;
+      transition: background-color 180ms;
+    }
+    /* Each edge of the thumb moves in turn, briefly stretching the knob. */
+    .guide-group input::before {
+      content: "";
+      position: absolute;
+      top: 2px;
+      bottom: 2px;
+      left: 2px;
+      right: 20px;
+      border-radius: 12px;
+      background: white;
+      transition: left 185ms ease-in-out, right 185ms ease-in-out 38ms;
+    }
+    .guide-group input:checked { background: #197a51; }
+    .guide-group input:checked::before {
+      left: 20px;
+      right: 2px;
+      transition-delay: 38ms, 0ms;
+    }
+    .guide-group input:focus-visible, #undoButton:focus-visible, #spinControl:focus-visible {
+      outline: 3px solid #154734;
+      outline-offset: 3px;
+    }
+    .guide-group input:disabled { background: #b8bcbc; cursor: not-allowed; }
+    .guide-group label.unavailable { color: #686f6b; cursor: not-allowed; }
+    #undoButton {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      margin-top: 3px;
+      height: 29px;
+      border-radius: 5px;
+      border: 1px solid #07543a;
+      color: #fff;
+      background: #106441;
+      font-size: 14px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    #undoButton svg { margin-right: 7px; }
+    #undoButton:hover:enabled { background: #197a51; }
+    #undoButton:disabled { opacity: .55; cursor: not-allowed; }
+    @media (prefers-reduced-motion: reduce) {
+      .guide-group input, .guide-group input::before { transition: none; }
+    }
+    @media (max-width: 760px) {
+      #demo { padding-left: 14px; padding-right: 14px; }
+      .guide-controls { column-gap: 4%; }
+      .guide-group label { font-size: 14px; }
+    }
+    @media (max-width: 600px) {
+      .guide-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 6%; }
+      .guide-group:last-child {
+        grid-column: 1 / -1;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        column-gap: 6%;
+        margin-top: 8px;
+      }
+      .guide-group:last-child h3, #undoButton { grid-column: 1 / -1; }
+      #undoButton { width: 46%; margin: 6px auto 0; }
+    }
+    @media (max-width: 400px) {
+      #demo { padding-left: 10px; padding-right: 10px; }
+      .guide-group label { font-size: 13px; }
+      .guide-group h3 { font-size: 15px; }
+    }
+
     /* --- Pool Canvas and Shot Power --- */
-    .pool-demo-controls {
+    /* Mirror the power and shoot columns so the title starts at the table. */
+    .pool-demo-heading, .pool-demo-controls {
       display: flex;
       align-items: center;
       justify-content: center;
       gap: 16px;
-      margin: 2rem auto;
+    }
+    .pool-demo-heading::before, .pool-demo-heading::after { content: ""; }
+    .pool-demo-heading::before, .shot-power-controls { flex: 0 0 82px; }
+    .pool-demo-heading::after, .shoot-controls { flex: 0 0 104px; }
+    .pool-demo-heading > div {
+      flex: 1;
+      min-width: 0;
+      max-width: 900px;
+      white-space: nowrap;
+    }
+    .pool-demo-controls {
+      margin: 0 auto 2rem;
     }
     .shot-power-controls {
-      flex: 0 0 82px;
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -88,7 +217,10 @@
     }
     .power-meter-spectrum {
       position: absolute;
-      inset: 0;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      left: 0;
       border-radius: 8px;
       background: linear-gradient(to top,
         #23e84a 0%,
@@ -120,7 +252,10 @@
     .power-meter-handle::after {
       content: '';
       position: absolute;
-      inset: 4px 8px;
+      top: 4px;
+      right: 8px;
+      bottom: 4px;
+      left: 8px;
       border-left: 1px solid #8d9599;
       border-right: 1px solid #8d9599;
       pointer-events: none;
@@ -129,9 +264,45 @@
     .power-meter.is-dragging .power-meter-handle,
     .power-meter.is-dragging .power-meter-spectrum { transition: none; }
     #shotPowerValue { font-variant-numeric: tabular-nums; }
+    /* The extra control shifts the meter upward while keeping the pair centered. */
+    #spinControl {
+      position: relative;
+      width: 72px;
+      height: 72px;
+      margin-top: 7px;
+      border: 0;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 28%, #fff 8%, #fcfcfc 46%, #e7e7e7 71%, #bcbec0 100%);
+      box-shadow: inset -2px -3px 5px rgba(0,0,0,.13), 0 3px 7px rgba(0,0,0,.24);
+      cursor: crosshair;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-appearance: none;
+      appearance: none;
+    }
+    #spinDot {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      width: 18%;
+      height: 18%;
+      border-radius: 50%;
+      background: #ed4141;
+      pointer-events: none;
+    }
+    @media (max-width: 960px) {
+      .power-meter { height: 184px; }
+      #spinControl { width: 62px; height: 62px; }
+    }
+    @media (max-width: 600px) {
+      .power-meter { height: 140px; }
+      #spinControl { width: 54px; height: 54px; }
+      .shot-power-controls { gap: 6px; }
+    }
     /* --- Shoot Button: compact rectangular green design --- */
     .shoot-controls {
-      flex: 0 0 104px;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -186,8 +357,8 @@
     #shootButton > span { pointer-events: none; }
 
     @media (max-width: 760px) {
-      .pool-demo-controls { gap: 10px; }
-      .shoot-controls { flex-basis: 86px; }
+      .pool-demo-heading, .pool-demo-controls { gap: 10px; }
+      .pool-demo-heading::after, .shoot-controls { flex-basis: 86px; }
       #shootButton { width: 86px; height: 46px; font-size: 15px; }
     }
 
@@ -225,7 +396,8 @@
   <div class="hero">
     <h2>Welcome to the Cal Poly Billiards Club</h2>
     <p>Where students come together to play, compete, and enjoy the game of billiards.</p>
-    <img id="homePhoto" class="hero-photo" src="sjsu.png" alt="CP vs SJSU">
+    <img id="homePhoto" class="hero-photo" src="sjsu.png" alt="CP vs SJSU"
+         onerror="this.style.display='none'">
   </div>
 
   <!-- Tabs -->
@@ -266,7 +438,32 @@
   </section>
 
   <section id="demo" class="tab-content">
-    <h2>Pool Demo (many more updates coming soon!)</h2>
+    <div class="pool-demo-heading"><div><h2>Pool Demo</h2></div></div>
+    <div class="guide-controls">
+      <div class="guide-group" role="group" aria-labelledby="cueGuidesTitle">
+        <h3 id="cueGuidesTitle">Cue ball</h3>
+        <label>Path <input type="checkbox" role="switch" id="guideFirst" checked></label>
+        <label title="Requires the cue ball path">Deflection <input type="checkbox" role="switch" id="guideDeflection"></label>
+        <label title="Requires the cue ball path">One rail <input type="checkbox" role="switch" id="guideBank"></label>
+      </div>
+      <div class="guide-group" role="group" aria-labelledby="objectGuidesTitle">
+        <h3 id="objectGuidesTitle">Object balls</h3>
+        <label>Path <input type="checkbox" role="switch" id="guideObject"></label>
+        <label title="Requires the object ball path">Deflection <input type="checkbox" role="switch" id="guideObjectDeflection" disabled></label>
+        <label title="Requires the object ball path">One rail <input type="checkbox" role="switch" id="guideObjectBank" disabled></label>
+      </div>
+      <div class="guide-group" role="group" aria-labelledby="placementTitle">
+        <h3 id="placementTitle">Ball placement</h3>
+        <label>Move cue ball <input type="checkbox" role="switch" id="moveCue"></label>
+        <label>Move object balls <input type="checkbox" role="switch" id="moveObjects"></label>
+        <button type="button" id="undoButton" title="Undo the last shot or ball placement" disabled>
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M7 3 2 8l5 5M3 8h9a5 5 0 0 1 0 10H8"/>
+          </svg>
+          Undo
+        </button>
+      </div>
+    </div>
     <div class="pool-demo-controls">
       <div class="shot-power-controls">
         <span id="shotPowerLabel" class="power-label">Power</span>
@@ -277,11 +474,16 @@
           <div id="powerHandle" class="power-meter-handle" aria-hidden="true"></div>
         </div>
         <output id="shotPowerValue">50%</output>
+        <button id="spinControl" type="button" aria-label="Cue ball spin" aria-describedby="spinHelp"
+                title="Drag the red dot for spin. Top adds follow, bottom adds draw. Click the center to reset.">
+          <span id="spinDot" aria-hidden="true"></span>
+        </button>
+        <span id="spinHelp" hidden>Drag or use the arrow keys. Up adds follow, down adds draw, and left or right adds sidespin. Press Home to center.</span>
       </div>
       <canvas id="poolCanvas" width="900" height="450"></canvas>
       <div class="shoot-controls"><button id="shootButton" type="button" aria-label="Shoot pool cue"><span>SHOOT</span></button></div>
     </div>
-    <p style="text-align:center;">Click and hold the cue, then drag to aim. Set power on the left and press Shoot on the right.</p>
+    <p style="text-align:center;">Drag the cue, its path or its endpoint to aim. Set power and spin on the left, then press Shoot. Click the center of the spin ball to reset.</p>
   </section>
 
   <!-- Footer -->
@@ -307,11 +509,11 @@
     });
   </script>
 
-  <!-- Import Pool Demo JS -->
+  <!-- Physics is shared by the aiming preview and the live game. -->
+  <script src="physics.js"></script>
+  <script src="guides.js"></script>
+  <script src="controls.js"></script>
   <script src="pd.js"></script>
+  <script src="placement.js"></script>
 </body>
 </html>
-
-
-
-

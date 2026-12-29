@@ -1,5 +1,5 @@
 /***************************************************
- * pd4.js - object-oriented balls, animated realistic shooting cue, power meter
+ * pd.js - object-oriented balls, animated realistic shooting cue, power meter
  * The cue is a DOM overlay so it can extend outside the table canvas.
  *
  * The cushion nose is modeled as a collection of finite line segments.
@@ -17,8 +17,6 @@ const powerHandle = document.getElementById('powerHandle');
 const powerOutput = document.getElementById('shotPowerValue');
 let shotPower = 50;
 const shootButton = document.getElementById('shootButton');
-const width = canvas.width;
-const height = canvas.height;
 
 // Cue dimensions are measured in the original 900 x 450 table's pixels.
 // The SVG is proportionally scaled if the table is smaller on screen.
@@ -199,7 +197,6 @@ cueStyles.textContent = `
     overflow: visible;
     pointer-events: none;
   }
-  .pool-cue-hit-area.is-dragging { cursor: grabbing; }
   /* Leave space beside the actual controls available for cue dragging. */
   .shot-power-controls, .shoot-controls {
     position: relative;
@@ -211,383 +208,44 @@ cueStyles.textContent = `
 document.head.appendChild(cueStyles);
 
 /* -------------------------------
-   Table dimensions
---------------------------------*/
-const railThickness = 32;
-const ballRadius = 9.375;
-const ballDiameter = 2 * ballRadius;
-
-const table = {
-  left: railThickness,
-  right: width - railThickness,
-  top: railThickness,
-  bottom: height - railThickness
-};
-
-// The supplied angles are obtuse entrance angles. The cushion face turns by
-// the supplementary acute angle as it leaves a straight rail for a pocket.
-const cornerEntranceAngle = 142;
-const sideEntranceAngle = 103;
-const cornerJawAngle = degreesToRadians(180 - cornerEntranceAngle); // 38 deg
-const sideJawAngle = degreesToRadians(180 - sideEntranceAngle);     // 77 deg
-
-// Mouth widths are scaled from the supplied diagram relative to a ball.
-const cornerMouthWidth = 2.05 * ballDiameter;
-const cornerMouthOffset = cornerMouthWidth / Math.SQRT2;
-const sideMouthWidth = 2.28 * ballDiameter;
-const sideMouthHalf = sideMouthWidth / 2;
-
-// Pocket liners are deliberately smaller and farther behind the cushion nose
-// than in the first draft. This keeps the black wells inside the frame instead
-// of clipping against the canvas or bulging into the playing surface.
-const cornerPocketBack = 1.50 * ballRadius;
-const cornerVisualBack = 0.65 * ballRadius;
-const cornerVisualRx = 1.72 * ballRadius;
-const cornerVisualRy = 1.52 * ballRadius;
-const sidePocketBack = 1.92 * ballRadius;
-const sideVisualRx = Math.min(sideMouthHalf * 0.86, 1.82 * ballRadius);
-const sideVisualRy = 1.48 * ballRadius;
-const sideFrontReveal = 0.03 * ballRadius;
-
-// The jaw faces run from the cushion nose outward toward the wooden frame.
-const cushionDepth = 20;
-const cornerJawLength = cushionDepth / Math.sin(cornerJawAngle);
-const sideJawLength = cushionDepth / Math.sin(sideJawAngle);
-const cushionRestitution = 0.92;
-const cushionTangentRetention = 0.995;
-const ballRestitution = 0.98;
-
-const friction = 0.985;
-const maxShotSpeed = 60;
-const cueSpawn = { x: 150, y: height / 2 };
-
-/* -------------------------------
    Ball setup
 --------------------------------*/
-const headSpotX = (6 * width) / 8;
+// The second diamond marks the head string. The rack is opposite it.
+const headSpotX = width / 4;
+const footSpotX = width - headSpotX;
 const headSpotY = height / 2;
 const ballDiffX = 3 * ballRadius / Math.sqrt(3);
 const ballDiffY = ballRadius;
 
-// Each ball owns its position, velocity, appearance, and lifecycle.
-// The table and game loop still determine the order of physics updates.
-class Ball {
-  constructor({ x, y, vx = 0, vy = 0, color, radius = ballRadius, isCue = false }) {
-    this.x = x;
-    this.y = y;
-    this.vx = vx;
-    this.vy = vy;
-    this.color = color;
-    this.radius = radius;
-    this.isCue = isCue;
-  }
-
-  move(step) {
-    this.x += this.vx * step;
-    this.y += this.vy * step;
-  }
-
-  dampen(damping) {
-    this.vx *= damping;
-    this.vy *= damping;
-
-    if (Math.hypot(this.vx, this.vy) < 0.1) {
-      this.vx = 0;
-      this.vy = 0;
-    }
-  }
-
-  resolveCushionCollisions(segments) {
-    // Repeating the deepest correction handles a ball touching a jaw and a
-    // rounded rail tip during the same substep.
-    for (let iteration = 0; iteration < 3; iteration += 1) {
-      let best = null;
-
-      for (const segment of segments) {
-        const collision = this.getSegmentCollision(segment);
-        if (collision && (!best || collision.penetration > best.penetration)) {
-          best = collision;
-        }
-      }
-
-      if (!best) {
-        break;
-      }
-
-      this.x += best.nx * (best.penetration + 0.01);
-      this.y += best.ny * (best.penetration + 0.01);
-
-      const normalSpeed = this.vx * best.nx + this.vy * best.ny;
-      if (normalSpeed < 0) {
-        const tangentX = -best.ny;
-        const tangentY = best.nx;
-        const tangentSpeed = this.vx * tangentX + this.vy * tangentY;
-        const newNormalSpeed = -normalSpeed * cushionRestitution;
-        const newTangentSpeed = tangentSpeed * cushionTangentRetention;
-
-        this.vx = best.nx * newNormalSpeed + tangentX * newTangentSpeed;
-        this.vy = best.ny * newNormalSpeed + tangentY * newTangentSpeed;
-      }
-    }
-  }
-
-  getSegmentCollision(segment) {
-    const segmentX = segment.bx - segment.ax;
-    const segmentY = segment.by - segment.ay;
-    const segmentLengthSquared = segmentX * segmentX + segmentY * segmentY;
-
-    let t = 0;
-    if (segmentLengthSquared > 0) {
-      t = (
-        (this.x - segment.ax) * segmentX +
-        (this.y - segment.ay) * segmentY
-      ) / segmentLengthSquared;
-      t = Math.max(0, Math.min(1, t));
-    }
-
-    const closestX = segment.ax + t * segmentX;
-    const closestY = segment.ay + t * segmentY;
-    const dx = this.x - closestX;
-    const dy = this.y - closestY;
-
-    // One-sided collision: a ball behind a jaw has reached the pocket throat.
-    const inwardSide = dx * segment.nx + dy * segment.ny;
-    if (inwardSide < -0.001) {
-      return null;
-    }
-
-    const distanceSquared = dx * dx + dy * dy;
-    const radiusSquared = this.radius * this.radius;
-    if (distanceSquared >= radiusSquared) {
-      return null;
-    }
-
-    const distance = Math.sqrt(distanceSquared);
-    let nx = segment.nx;
-    let ny = segment.ny;
-
-    if (distance > 0.000001) {
-      nx = dx / distance;
-      ny = dy / distance;
-
-      // Rounded endpoint normals must still point toward the playable side.
-      if (nx * segment.nx + ny * segment.ny < 0) {
-        nx = -nx;
-        ny = -ny;
-      }
-    }
-
-    return {
-      nx,
-      ny,
-      penetration: this.radius - distance,
-      segment
-    };
-  }
-
-  collideWith(other) {
-    let dx = other.x - this.x;
-    let dy = other.y - this.y;
-    let distance = Math.hypot(dx, dy);
-    const minimumDistance = this.radius + other.radius;
-
-    if (distance >= minimumDistance) {
-      return;
-    }
-
-    if (distance < 0.000001) {
-      dx = 1;
-      dy = 0;
-      distance = 1;
-    }
-
-    const nx = dx / distance;
-    const ny = dy / distance;
-    const overlap = minimumDistance - distance;
-
-    this.x -= nx * overlap / 2;
-    this.y -= ny * overlap / 2;
-    other.x += nx * overlap / 2;
-    other.y += ny * overlap / 2;
-
-    const relativeNormalSpeed =
-      (other.vx - this.vx) * nx +
-      (other.vy - this.vy) * ny;
-
-    if (relativeNormalSpeed >= 0) {
-      return;
-    }
-
-    const impulse = -(1 + ballRestitution) * relativeNormalSpeed / 2;
-    this.vx -= impulse * nx;
-    this.vy -= impulse * ny;
-    other.vx += impulse * nx;
-    other.vy += impulse * ny;
-  }
-
-  checkPockets(pocketList) {
-    if (this.sinking) {
-      return;
-    }
-
-    for (const pocket of pocketList) {
-      if (this.hasEnteredPocket(pocket)) {
-        this.beginSink(pocket);
-        break;
-      }
-    }
-  }
-
-  hasEnteredPocket(pocket) {
-    const dx = this.x - pocket.dropX;
-    const dy = this.y - pocket.dropY;
-    const distance = Math.hypot(dx, dy);
-
-    if (distance < pocket.dropRadius) {
-      return true;
-    }
-
-    // A second test catches a ball crossing the mouth at speed, but only
-    // after its center is behind the cushion nose.
-    if (pocket.type === 'corner') {
-      // Corner balls must reach the recessed drop circle so a rail-hugging
-      // ball can visibly rebound from the opposing jaw first.
-      return false;
-    }
-
-    const inwardY = (this.y - pocket.cy) * pocket.sy;
-    const crossedCushionNose = inwardY < this.radius * 0.22;
-    const insideMouth =
-      Math.abs(this.x - pocket.cx) < sideMouthHalf - this.radius * 0.52;
-
-    return crossedCushionNose && insideMouth;
-  }
-
-  beginSink(pocket) {
-    this.vx = 0;
-    this.vy = 0;
-    this.sinking = {
-      progress: 0,
-      startX: this.x,
-      startY: this.y,
-      targetX: pocket.dropX,
-      targetY: pocket.dropY
-    };
-  }
-
-  // Returns whether the ball should remain in the active ball collection.
-  updateSink(deltaFrames) {
-    if (!this.sinking) {
-      return true;
-    }
-
-    this.sinking.progress = Math.min(
-      1,
-      this.sinking.progress + 0.060 * deltaFrames
-    );
-
-    const progress = this.sinking.progress;
-    const eased = 1 - Math.pow(1 - progress, 3);
-    this.x = this.sinking.startX + (this.sinking.targetX - this.sinking.startX) * eased;
-    this.y = this.sinking.startY + (this.sinking.targetY - this.sinking.startY) * eased;
-
-    if (progress < 1) {
-      return true;
-    }
-
-    return this.finishSink();
-  }
-
-  finishSink() {
-    // Object balls disappear once they have finished sinking.
-    return false;
-  }
-
-  draw(context) {
-    let drawRadius = this.radius;
-    let alpha = 1;
-
-    if (this.sinking) {
-      drawRadius *= 1 - 0.72 * this.sinking.progress;
-      alpha = 1 - 0.82 * this.sinking.progress;
-    }
-
-    context.save();
-    context.globalAlpha = Math.max(0, alpha);
-
-    context.beginPath();
-    context.arc(this.x, this.y, drawRadius, 0, Math.PI * 2);
-    context.fillStyle = this.color;
-    context.fill();
-
-    context.beginPath();
-    context.arc(
-      this.x - drawRadius * 0.28,
-      this.y - drawRadius * 0.28,
-      drawRadius * 0.22,
-      0,
-      Math.PI * 2
-    );
-    context.fillStyle = 'rgba(255,255,255,0.35)';
-    context.fill();
-
-    context.restore();
-  }
-}
-
-// The cue ball is a Ball with the same physics and drawing, but it can be
-// shot by the player and returns to its original spawn position when sunk.
-class CueBall extends Ball {
-  constructor(x, y) {
-    super({ x, y, color: 'white', isCue: true });
-  }
-
-  // The stick is on the aimAngle side of the ball. A shot travels away
-  // from the stick, with speed set independently by the power slider.
-  shoot(aimAngle, powerFraction) {
-    const speed = maxShotSpeed * Math.max(0, Math.min(1, powerFraction));
-    this.vx = -Math.cos(aimAngle) * speed;
-    this.vy = -Math.sin(aimAngle) * speed;
-  }
-
-  finishSink() {
-    this.x = cueSpawn.x;
-    this.y = cueSpawn.y;
-    this.vx = 0;
-    this.vy = 0;
-    this.sinking = null;
-    return true;
-  }
-}
-
 // Rack positions and colors exactly match the original demo (including blue).
 let balls = [
-  new CueBall(300, headSpotY),
+  new CueBall(headSpotX, headSpotY),
 
-  new Ball({ x: headSpotX, y: headSpotY, color: 'red' }),
+  new Ball({ x: footSpotX, y: headSpotY, color: 'red' }),
 
-  new Ball({ x: headSpotX + ballDiffX, y: headSpotY + ballDiffY, color: 'yellow' }),
-  new Ball({ x: headSpotX + ballDiffX, y: headSpotY - ballDiffY, color: 'red' }),
+  new Ball({ x: footSpotX + ballDiffX, y: headSpotY + ballDiffY, color: 'yellow' }),
+  new Ball({ x: footSpotX + ballDiffX, y: headSpotY - ballDiffY, color: 'red' }),
 
-  new Ball({ x: headSpotX + 2 * ballDiffX, y: headSpotY + 2 * ballDiffY, color: 'red' }),
-  new Ball({ x: headSpotX + 2 * ballDiffX, y: headSpotY, color: 'blue' }),
-  new Ball({ x: headSpotX + 2 * ballDiffX, y: headSpotY - 2 * ballDiffY, color: 'yellow' }),
+  new Ball({ x: footSpotX + 2 * ballDiffX, y: headSpotY + 2 * ballDiffY, color: 'red' }),
+  new Ball({ x: footSpotX + 2 * ballDiffX, y: headSpotY, color: 'blue' }),
+  new Ball({ x: footSpotX + 2 * ballDiffX, y: headSpotY - 2 * ballDiffY, color: 'yellow' }),
 
-  new Ball({ x: headSpotX + 3 * ballDiffX, y: headSpotY + 3 * ballDiffY, color: 'yellow' }),
-  new Ball({ x: headSpotX + 3 * ballDiffX, y: headSpotY + ballDiffY, color: 'red' }),
-  new Ball({ x: headSpotX + 3 * ballDiffX, y: headSpotY - ballDiffY, color: 'yellow' }),
-  new Ball({ x: headSpotX + 3 * ballDiffX, y: headSpotY - 3 * ballDiffY, color: 'red' }),
+  new Ball({ x: footSpotX + 3 * ballDiffX, y: headSpotY + 3 * ballDiffY, color: 'yellow' }),
+  new Ball({ x: footSpotX + 3 * ballDiffX, y: headSpotY + ballDiffY, color: 'red' }),
+  new Ball({ x: footSpotX + 3 * ballDiffX, y: headSpotY - ballDiffY, color: 'yellow' }),
+  new Ball({ x: footSpotX + 3 * ballDiffX, y: headSpotY - 3 * ballDiffY, color: 'red' }),
 
-  new Ball({ x: headSpotX + 4 * ballDiffX, y: headSpotY + 4 * ballDiffY, color: 'red' }),
-  new Ball({ x: headSpotX + 4 * ballDiffX, y: headSpotY + 2 * ballDiffY, color: 'yellow' }),
-  new Ball({ x: headSpotX + 4 * ballDiffX, y: headSpotY, color: 'yellow' }),
-  new Ball({ x: headSpotX + 4 * ballDiffX, y: headSpotY - 2 * ballDiffY, color: 'red' }),
-  new Ball({ x: headSpotX + 4 * ballDiffX, y: headSpotY - 4 * ballDiffY, color: 'yellow' })
+  new Ball({ x: footSpotX + 4 * ballDiffX, y: headSpotY + 4 * ballDiffY, color: 'red' }),
+  new Ball({ x: footSpotX + 4 * ballDiffX, y: headSpotY + 2 * ballDiffY, color: 'yellow' }),
+  new Ball({ x: footSpotX + 4 * ballDiffX, y: headSpotY, color: 'yellow' }),
+  new Ball({ x: footSpotX + 4 * ballDiffX, y: headSpotY - 2 * ballDiffY, color: 'red' }),
+  new Ball({ x: footSpotX + 4 * ballDiffX, y: headSpotY - 4 * ballDiffY, color: 'yellow' })
 ];
 
 // By default the stick starts left of the cue ball, pointed right.
 let aimAngle = Math.PI;
 let lastTimestamp = 0;
+let pendingFrames = 0;
 
 // A shot is animated in three stages: pull back, accelerate to contact, and
 // briefly follow through. The cue ball receives its velocity only on impact.
@@ -630,7 +288,7 @@ function updateCueAnimation(timestamp) {
   } else {
     if (!shot.fired) {
       shot.fired = true;
-      shot.cueBall.shoot(shot.angle, shot.power);
+      shot.cueBall.shoot(shot.angle, shot.power, shot.spin);
     }
     const followProgress = Math.min(1, (elapsed - forwardEnd) / cueFollowDuration);
     shot.displacement = -cueContactTravel - cueFollowDistance *
@@ -640,205 +298,6 @@ function updateCueAnimation(timestamp) {
   }
 }
 
-
-/* -------------------------------
-   Cushion and pocket geometry
---------------------------------*/
-const cushionSegments = [];
-const pockets = [];
-
-function degreesToRadians(degrees) {
-  return degrees * Math.PI / 180;
-}
-
-function point(x, y) {
-  return { x, y };
-}
-
-function addCushionSegment(a, b, nx, ny, kind, name) {
-  const normalLength = Math.hypot(nx, ny) || 1;
-  cushionSegments.push({
-    ax: a.x,
-    ay: a.y,
-    bx: b.x,
-    by: b.y,
-    nx: nx / normalLength,
-    ny: ny / normalLength,
-    kind,
-    name
-  });
-}
-
-function addCornerPocket(cx, cy, sx, sy, name) {
-  const cosAngle = Math.cos(cornerJawAngle);
-  const sinAngle = Math.sin(cornerJawAngle);
-
-  const horizontalNose = point(cx + sx * cornerMouthOffset, cy);
-  const verticalNose = point(cx, cy + sy * cornerMouthOffset);
-
-  const horizontalOuter = point(
-    horizontalNose.x - sx * cosAngle * cornerJawLength,
-    horizontalNose.y - sy * sinAngle * cornerJawLength
-  );
-  const verticalOuter = point(
-    verticalNose.x - sx * sinAngle * cornerJawLength,
-    verticalNose.y - sy * cosAngle * cornerJawLength
-  );
-
-  // These normals point toward the playable side close to each finite jaw.
-  addCushionSegment(
-    horizontalNose,
-    horizontalOuter,
-    -sx * sinAngle,
-    sy * cosAngle,
-    'jaw',
-    name + '-horizontal-jaw'
-  );
-  addCushionSegment(
-    verticalNose,
-    verticalOuter,
-    sx * cosAngle,
-    -sy * sinAngle,
-    'jaw',
-    name + '-vertical-jaw'
-  );
-
-  pockets.push({
-    name,
-    type: 'corner',
-    cx,
-    cy,
-    sx,
-    sy,
-    dropX: cx - sx * cornerPocketBack,
-    dropY: cy - sy * cornerPocketBack,
-    dropRadius: 1.48 * ballRadius,
-    visualX: cx - sx * cornerVisualBack,
-    visualY: cy - sy * cornerVisualBack,
-    visualRx: cornerVisualRx,
-    visualRy: cornerVisualRy,
-    visualAngle: Math.atan2(sy, sx),
-    opening: [horizontalNose, horizontalOuter, verticalOuter, verticalNose]
-  });
-}
-
-function addSidePocket(cy, sy, name) {
-  const centerX = width / 2;
-  const cosAngle = Math.cos(sideJawAngle);
-  const sinAngle = Math.sin(sideJawAngle);
-
-  const leftNose = point(centerX - sideMouthHalf, cy);
-  const rightNose = point(centerX + sideMouthHalf, cy);
-
-  const leftOuter = point(
-    leftNose.x + cosAngle * sideJawLength,
-    leftNose.y - sy * sinAngle * sideJawLength
-  );
-  const rightOuter = point(
-    rightNose.x - cosAngle * sideJawLength,
-    rightNose.y - sy * sinAngle * sideJawLength
-  );
-
-  addCushionSegment(
-    leftNose,
-    leftOuter,
-    sinAngle,
-    sy * cosAngle,
-    'jaw',
-    name + '-left-jaw'
-  );
-  addCushionSegment(
-    rightNose,
-    rightOuter,
-    -sinAngle,
-    sy * cosAngle,
-    'jaw',
-    name + '-right-jaw'
-  );
-
-  pockets.push({
-    name,
-    type: 'side',
-    cx: centerX,
-    cy,
-    sy,
-    dropX: centerX,
-    dropY: cy - sy * sidePocketBack,
-    dropRadius: 1.45 * ballRadius,
-    visualX: centerX,
-    visualY: cy - sy * (sideVisualRy - sideFrontReveal),
-    visualRx: sideVisualRx,
-    visualRy: sideVisualRy,
-    visualAngle: 0,
-    opening: [leftNose, leftOuter, rightOuter, rightNose]
-  });
-}
-
-function buildTableGeometry() {
-  const middleX = width / 2;
-
-  // Straight cushion noses. Each one stops at a pocket mouth.
-  addCushionSegment(
-    point(table.left + cornerMouthOffset, table.top),
-    point(middleX - sideMouthHalf, table.top),
-    0,
-    1,
-    'rail',
-    'top-left-rail'
-  );
-  addCushionSegment(
-    point(middleX + sideMouthHalf, table.top),
-    point(table.right - cornerMouthOffset, table.top),
-    0,
-    1,
-    'rail',
-    'top-right-rail'
-  );
-  addCushionSegment(
-    point(table.left + cornerMouthOffset, table.bottom),
-    point(middleX - sideMouthHalf, table.bottom),
-    0,
-    -1,
-    'rail',
-    'bottom-left-rail'
-  );
-  addCushionSegment(
-    point(middleX + sideMouthHalf, table.bottom),
-    point(table.right - cornerMouthOffset, table.bottom),
-    0,
-    -1,
-    'rail',
-    'bottom-right-rail'
-  );
-  addCushionSegment(
-    point(table.left, table.top + cornerMouthOffset),
-    point(table.left, table.bottom - cornerMouthOffset),
-    1,
-    0,
-    'rail',
-    'left-rail'
-  );
-  addCushionSegment(
-    point(table.right, table.top + cornerMouthOffset),
-    point(table.right, table.bottom - cornerMouthOffset),
-    -1,
-    0,
-    'rail',
-    'right-rail'
-  );
-
-  // sx and sy point from a corner toward the playable interior.
-  addCornerPocket(table.left, table.top, 1, 1, 'top-left');
-  addCornerPocket(table.right, table.top, -1, 1, 'top-right');
-  addCornerPocket(table.left, table.bottom, 1, -1, 'bottom-left');
-  addCornerPocket(table.right, table.bottom, -1, -1, 'bottom-right');
-
-  // sy points from the rail toward the playable interior.
-  addSidePocket(table.top, 1, 'top-side');
-  addSidePocket(table.bottom, -1, 'bottom-side');
-}
-
-buildTableGeometry();
 
 /* -------------------------------
    Drawing the table
@@ -862,6 +321,10 @@ function drawTableBase() {
     table.right - table.left,
     table.bottom - table.top
   );
+
+  // A faint head string under the balls and aiming guides.
+  ctx.fillStyle = 'rgba(255,255,255,0.32)';
+  ctx.fillRect(headSpotX - 0.5, table.top, 1, table.bottom - table.top);
 
   drawPocketSurrounds();
   drawPocketThroats();
@@ -895,16 +358,21 @@ function drawCornerPocketSurround(pocket) {
 
   const outer = -railThickness;
   const run = cornerMouthOffset + 8;
+  // Tuck both edges of the ivory backing under the angled cushions.
+  // The frame's original wood gradient then reaches the dark trim.
+  const tip = run - Math.cos(cornerJawAngle) * cornerJawLength;
 
   ctx.beginPath();
   ctx.moveTo(outer + 10, outer);
   ctx.quadraticCurveTo(outer, outer, outer, outer + 10);
-  ctx.lineTo(outer, run);
+  ctx.lineTo(outer, tip);
+  ctx.lineTo(-8, run);
   ctx.lineTo(0, run);
   ctx.lineTo(0, cornerMouthOffset);
   ctx.quadraticCurveTo(-0.42 * ballDiameter, -0.42 * ballDiameter, cornerMouthOffset, 0);
   ctx.lineTo(run, 0);
-  ctx.lineTo(run, outer);
+  ctx.lineTo(run, -8);
+  ctx.lineTo(tip, outer);
   ctx.closePath();
 
   const ivory = ctx.createLinearGradient(outer, outer, run, run);
@@ -1024,7 +492,7 @@ function drawPocketLiners() {
     ctx.shadowOffsetX = 0;
     ctx.shadowOffsetY = 2;
 
-    tracePocketShape(pocket, 1.07);
+    tracePocketShape(pocket, pocketLipScale);
     const lip = pocket.type === 'corner'
       ? ctx.createLinearGradient(
           pocket.visualRx,
@@ -1083,7 +551,7 @@ function tracePocketShape(pocket, scale) {
     traceSuperellipse(
       pocket.visualRx * scale,
       pocket.visualRy * scale,
-      2.55,
+      cornerLipExponent,
       56
     );
   } else {
@@ -1231,6 +699,21 @@ function drawCushionCap(endpoint, depth, color) {
   ctx.arc(centerX, centerY, depth / 2, 0, Math.PI * 2);
   ctx.fillStyle = color;
   ctx.fill();
+
+  // Extend only the wood-facing half of each side jaw along its own
+  // angle. The pocket-facing half of the cap stays round.
+  if (Math.abs(endpoint.x - width / 2) < sideMouthHalf) {
+    const outer = offsetPoint(endpoint.x, endpoint.y, segment, depth);
+    const dx = segment.tx * railThickness;
+    const dy = segment.ty * railThickness;
+    ctx.beginPath();
+    ctx.moveTo(centerX, centerY);
+    ctx.lineTo(outer.x, outer.y);
+    ctx.lineTo(outer.x + dx, outer.y + dy);
+    ctx.lineTo(centerX + dx, centerY + dy);
+    ctx.closePath();
+    ctx.fill();
+  }
 }
 
 function segmentDirection(segment) {
@@ -1299,9 +782,7 @@ function drawBalls(sinkingOnly) {
 function ballsAreStationary() {
   // Don't show the aiming cue or allow another shot while balls are moving
   // or dropping into a pocket.
-  return balls.every(ball =>
-    !ball.sinking && Math.hypot(ball.vx, ball.vy) < 0.1
-  );
+  return balls.every(ball => !ball.sinking && !ball.isMoving());
 }
 
 // Update the on-screen cue independently of the table canvas. Both the cue
@@ -1309,7 +790,7 @@ function ballsAreStationary() {
 function updateCueStick() {
   const shot = cueAnimation;
   const cue = shot ? shot.cueBall : getPlayableCueBall();
-  if (!cue || (!shot && !ballsAreStationary())) {
+  if (!cue || placementDrag || (!shot && !ballsAreStationary())) {
     cueStickElement.style.display = 'none';
     return;
   }
@@ -1356,90 +837,6 @@ function updateCueStick() {
 }
 
 /* -------------------------------
-   Physics
---------------------------------*/
-function updateBalls(deltaFrames) {
-  updateSinkingBalls(deltaFrames);
-
-  const activeBalls = balls.filter(ball => !ball.sinking);
-  let maxSpeed = 0;
-  for (const ball of activeBalls) {
-    maxSpeed = Math.max(maxSpeed, Math.hypot(ball.vx, ball.vy));
-  }
-
-  // Substeps prevent a fast ball from tunneling through a narrow jaw.
-  const travel = maxSpeed * deltaFrames;
-  const substeps = Math.max(
-    1,
-    Math.min(12, Math.ceil(travel / (ballRadius * 0.45)))
-  );
-  const step = deltaFrames / substeps;
-
-  for (let substep = 0; substep < substeps; substep += 1) {
-    for (const ball of balls) {
-      if (ball.sinking) {
-        continue;
-      }
-      ball.move(step);
-      ball.resolveCushionCollisions(cushionSegments);
-    }
-
-    // Two passes make tightly grouped ball contacts more stable.
-    handleBallCollisions();
-    handleBallCollisions();
-
-    for (const ball of balls) {
-      if (!ball.sinking) {
-        ball.resolveCushionCollisions(cushionSegments);
-      }
-    }
-
-    handlePockets();
-  }
-
-  const damping = Math.pow(friction, deltaFrames);
-  for (const ball of balls) {
-    if (!ball.sinking) {
-      ball.dampen(damping);
-    }
-  }
-}
-
-function handleBallCollisions() {
-  for (let i = 0; i < balls.length; i += 1) {
-    const first = balls[i];
-    if (first.sinking) {
-      continue;
-    }
-
-    for (let j = i + 1; j < balls.length; j += 1) {
-      const second = balls[j];
-      if (!second.sinking) {
-        first.collideWith(second);
-      }
-    }
-  }
-}
-
-function handlePockets() {
-  for (const ball of balls) {
-    ball.checkPockets(pockets);
-  }
-}
-
-function updateSinkingBalls(deltaFrames) {
-  const survivors = [];
-
-  for (const ball of balls) {
-    if (ball.updateSink(deltaFrames)) {
-      survivors.push(ball);
-    }
-  }
-
-  balls = survivors;
-}
-
-/* -------------------------------
    Animation loop
 --------------------------------*/
 function gameLoop(timestamp) {
@@ -1452,17 +849,27 @@ function gameLoop(timestamp) {
   lastTimestamp = timestamp;
 
   updateCueAnimation(timestamp);
-  updateBalls(deltaFrames);
+  // The same fixed ticks drive the preview and the live shot, regardless
+  // of the display refresh rate. The cue animation uses real elapsed time.
+  pendingFrames += deltaFrames;
+  while (pendingFrames >= 1) {
+    if (!placementDrag) stepBalls(balls);
+    pendingFrames -= 1;
+  }
   if (shootButton) {
     shootButton.disabled = Boolean(cueAnimation) || !ballsAreStationary() ||
-      draggingCue || !getPlayableCueBall();
+      draggingCue || Boolean(placementDrag) || !getPlayableCueBall();
   }
+  updateUndoButton();
   drawTableBase();
 
   // Sinking balls are drawn behind the cushions so the jaw lips occlude them
   // as they drop. Active balls remain above the felt and cushions as normal.
   drawBalls(true);
   drawTableTop();
+  if (!cueAnimation && ballsAreStationary()) {
+    drawShotGuides(ctx, balls, aimAngle, shotPower, spin);
+  }
   updateCueStick();
   drawBalls(false);
   requestAnimationFrame(gameLoop);
@@ -1492,6 +899,7 @@ function getCanvasPointer(event) {
 // aimAngle points FROM the cue ball TOWARD the stick.
 let draggingCue = false;
 let dragPointerId = null;
+let dragSurface = null;
 let dragStartPointerAngle = 0;
 let dragStartAimAngle = 0;
 
@@ -1499,63 +907,87 @@ function getPlayableCueBall() {
   return balls.find(ball => ball.isCue && !ball.sinking);
 }
 
-function stopCueDrag(event) {
-  if (!draggingCue || event.pointerId !== dragPointerId) return;
-  draggingCue = false;
-  dragPointerId = null;
-  if (cueStickElement.hasPointerCapture(event.pointerId)) {
-    cueStickElement.releasePointerCapture(event.pointerId);
-  }
-  cueStickElement.classList.remove('is-dragging');
+// Accept the visible first segment and its entire endpoint circle. Use
+// screen-sized hit tolerances so the thin line stays usable on touchscreens.
+function overAimGuide(pointer, pointerType) {
+  if (!guideControls.first.checked || !shotPower || cueAnimation || !ballsAreStationary()) return false;
+  const path = lastGuides.find(p => p.name === 'first');
+  if (!path || balls.some(b => Math.hypot(pointer.x - b.x, pointer.y - b.y) <= b.radius)) return false;
+
+  const units = width / canvas.clientWidth;
+  const touch = pointerType === 'touch';
+  const dx = path.to.x - path.from.x;
+  const dy = path.to.y - path.from.y;
+  const px = pointer.x - path.from.x;
+  const py = pointer.y - path.from.y;
+  if (Math.hypot(px - dx, py - dy) <= path.radius + (touch ? 6 : 3) * units) return true;
+  const length = Math.hypot(dx, dy);
+  if (!length) return false;
+  const along = (px * dx + py * dy) / length;
+  const distance = Math.abs(px * dy - py * dx) / length;
+  return along >= path.radius && along <= length && distance <= (touch ? 12 : 6) * units;
 }
 
-// Events are attached to the visible cue's own overlay rather than the table.
-// Therefore the cue remains draggable even where it extends beyond the canvas.
-cueStickElement.addEventListener('pointerdown', event => {
-  if ((event.pointerType === 'mouse' && event.button !== 0) ||
-      !ballsAreStationary() || cueAnimation) return;
+// Both the cue and the guide rotate by the change in pointer angle.
+// Capture the original surface even if the endpoint changes mid-drag.
+function startCueDrag(event) {
+  if (event.button !== 0 || !ballsAreStationary() || placementDrag || draggingCue || cueAnimation) return;
   const cue = getPlayableCueBall();
   if (!cue) return;
   const pointer = getCanvasPointer(event);
+  if (event.currentTarget === canvas && !overAimGuide(pointer, event.pointerType)) return;
+  dragSurface = event.currentTarget;
+  dragSurface.setPointerCapture(event.pointerId);
   draggingCue = true;
   dragPointerId = event.pointerId;
   dragStartPointerAngle = Math.atan2(pointer.y - cue.y, pointer.x - cue.x);
   dragStartAimAngle = aimAngle;
-  cueStickElement.setPointerCapture(event.pointerId);
-  cueStickElement.classList.add('is-dragging');
+  dragSurface.style.cursor = 'grabbing';
   event.preventDefault();
-});
+}
 
-cueStickElement.addEventListener('pointermove', event => {
+function rotateCue(event) {
   if (!draggingCue || event.pointerId !== dragPointerId) return;
   const cue = getPlayableCueBall();
   if (!cue) return;
   const pointer = getCanvasPointer(event);
   const pointerAngle = Math.atan2(pointer.y - cue.y, pointer.x - cue.x);
-  // Keep the original grabbed section under the cursor, without jumping.
   const change = pointerAngle - dragStartPointerAngle;
   aimAngle = dragStartAimAngle + Math.atan2(Math.sin(change), Math.cos(change));
-});
+}
 
-cueStickElement.addEventListener('pointerup', stopCueDrag);
-cueStickElement.addEventListener('pointercancel', stopCueDrag);
-cueStickElement.addEventListener('lostpointercapture', event => {
-  if (event.pointerId === dragPointerId) {
-    draggingCue = false;
-    dragPointerId = null;
-    cueStickElement.classList.remove('is-dragging');
-  }
+function stopCueDrag(event) {
+  if (!draggingCue || (event && event.pointerId !== dragPointerId)) return;
+  if (event?.type === 'pointerup') rotateCue(event);
+  draggingCue = false;
+  dragSurface.style.cursor = '';
+  if (dragSurface.hasPointerCapture(dragPointerId)) dragSurface.releasePointerCapture(dragPointerId);
+  dragPointerId = null;
+  dragSurface = null;
+}
+
+for (const surface of [cueStickElement, canvas]) {
+  surface.addEventListener('pointerdown', startCueDrag);
+  surface.addEventListener('pointermove', rotateCue);
+  surface.addEventListener('pointerup', stopCueDrag);
+  surface.addEventListener('pointercancel', stopCueDrag);
+  surface.addEventListener('lostpointercapture', stopCueDrag);
+}
+window.addEventListener('blur', () => stopCueDrag());
+guideControls.first.addEventListener('change', () => {
+  if (!guideControls.first.checked && dragSurface === canvas) stopCueDrag();
+  if (!placementDrag && !draggingCue) canvas.style.cursor = '';
 });
 
 // The only way to shoot is the button to the right of the table.
 if (shootButton) {
   shootButton.addEventListener('click', () => {
-    if (!ballsAreStationary() || draggingCue || cueAnimation) return;
+    if (!ballsAreStationary() || placementDrag || draggingCue || cueAnimation) return;
     const cue = getPlayableCueBall();
     if (!cue) return;
 
-    // Snapshot power and aim for the entire stroke. The current power-meter
-    // selection stays where it is for the next shot; there is no reset.
+    // Snapshot the table and all three settings before the backswing.
+    rememberShot();
     const power = shotPower / 100;
     const backDistance = 12 + 78 * power; // 12px at 0%, 90px at 100%
     const forwardSpeed = cueForwardMinSpeed + cueForwardPowerGain * power;
@@ -1564,6 +996,7 @@ if (shootButton) {
       x: cue.x,
       y: cue.y,
       angle: aimAngle,
+      spin: { ...spin },
       power,
       startTime: performance.now(),
       backDistance,
@@ -1666,6 +1099,9 @@ window.poolDebug = {
   get aimAngle() {
     return aimAngle;
   },
+  get spin() {
+    return { ...spin };
+  },
   get cueAnimation() {
     return cueAnimation;
   },
@@ -1680,10 +1116,4 @@ window.poolDebug = {
   }
 };
 
-requestAnimationFrame(gameLoop);
-
-
-
-
-
-
+window.addEventListener('DOMContentLoaded', () => requestAnimationFrame(gameLoop));
